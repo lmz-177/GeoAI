@@ -1,0 +1,11 @@
+{
+  "name": "geoai-math-board",
+  "version": "2.4.0",
+  "private": true,
+  "description": "GeoAI 数学画板：静态画板 + DeepSeek 服务端代理（每人每日 token 配额）",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js",
+    "build": "sh build.sh"
+  }
+}

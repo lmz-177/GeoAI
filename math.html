@@ -5885,6 +5885,13 @@ const APP_CHANGELOG = [
    caps 是该服务商支持的能力（联网检索 / 余额 / 文档解析 / 语音 / 安全校验）。 */
 const AI_PRESETS = [
   /* ── 国内 ── */
+  /* 本站免费额度：请求走自己的服务端（/api/deepseek），由服务器注入 DeepSeek Key，
+     浏览器拿不到 Key；每人每天 10 万 tokens，日期与用量都按服务器时钟计算。 */
+  { id: 'geofree', name: 'GeoAI 免费额度', base: '/api/deepseek/v1', proto: 'openai', think: 'none',
+    local: true, free: true, ctx: 128000,
+    models: ['deepseek-chat', 'deepseek-reasoner'], model: 'deepseek-chat',
+    tag: '国内', color: '#0a84ff', desc: '服务器代付 · 每天 10 万 token',
+    keyHint: '由本站服务器代付，不需要填 API Key；每人每天 100000 tokens，按服务器时间次日 0 点重置' },
   { id: 'deepseek', name: 'DeepSeek', base: 'https://api.deepseek.com', proto: 'openai', think: 'deepseek',
     keyUrl: 'https://platform.deepseek.com/api_keys', balance: true, web: true, files: true, voice: true, safety: true,
     ctx: 1000000, models: ['deepseek-v4-flash', 'deepseek-v4-pro'], model: 'deepseek-v4-flash',
@@ -6016,6 +6023,8 @@ function aiBaseLooksLocal(base) {
 function aiNormalizeBase(base) {
   const s = String(base || '').trim();
   if (!s) return '';
+  /* 站内相对地址（/api/deepseek/v1 这类自己服务端的代理）保持相对，不补协议 */
+  if (s.charAt(0) === '/') return s.replace(/\/+$/, '');
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) return s;
   return (aiBaseLooksLocal(s) ? 'http://' : 'https://') + s;
 }
@@ -6058,6 +6067,26 @@ function aiConnCtx(c) {
 function aiConnName(c) { return (c && c.name) || (AI_PRESET_BY[(c || {}).preset] || {}).name || '自定义'; }
 /* 当前思考强度对应的「推理参数」是否真能生效（协议不支持时 UI 上明说） */
 function aiConnThink(c) { return (c && c.think) || (AI_PRESET_BY[(c || {}).preset] || {}).think || 'none'; }
+/* 本站免费额度：今日用量由服务端记账（含日期边界），这里只做展示 */
+let aiQuota = null, aiQuotaTimer = 0, aiQuotaBusy = false;
+function aiQuotaFree() {
+  const c = aiConnAny();
+  return !!(c && (AI_PRESET_BY[c.preset] || {}).free);
+}
+function aiQuotaFetch() {
+  if (!aiQuotaFree() || aiQuotaBusy) return;
+  aiQuotaBusy = true;
+  fetch('/api/quota', { cache: 'no-store' })
+    .then(r => r.json())
+    .then(j => {
+      if (j && Number.isFinite(j.limit) && Number.isFinite(j.remaining)) { aiQuota = j; apiKeyBalSync(); }
+    })
+    .catch(() => { })
+    .finally(() => { aiQuotaBusy = false; });
+  if (!aiQuotaTimer) {
+    aiQuotaTimer = setInterval(() => { if (aiQuotaFree()) aiQuotaFetch(); }, 180000);
+  }
+}
 /* 把活跃连接同步进 AI_CONF / 全局状态胶囊（切换 / 保存 / 删除后都要走一遍） */
 function aiSyncActive() {
   const c = aiConnAny();
@@ -6066,6 +6095,7 @@ function aiSyncActive() {
   /* 联网开关只对支持服务商服务端工具的连接保留 */
   if (c && !aiConnCaps(c).web && state.aiWeb) { state.aiWeb = false; }
   aiProvChipSync();
+  aiQuotaFetch();
   apiKeyBalSync();
   aiSyncKeyUI();
   try { document.dispatchEvent(new CustomEvent('provsync')); } catch (e) { }
@@ -6244,7 +6274,8 @@ function aiSyncKeyUI() {
   if (view) view.hidden = false;
   if (fold) fold.classList.remove('editing');
   const tag = $('#bankSavedTag');
-  if (tag) tag.textContent = ({
+  const free = aiQuotaFree();
+  if (tag) tag.textContent = free ? '本站代付' : ({
     saved: '已加密保存', session: '仅本次会话', local: '本地模型 · 无需 Key', empty: '', error: '密钥不可用', saving: '加密中…',
   })[aiKeyState] || '';
   /* 已保存时结论已经写在封存卡上，状态行只剩一枚绿点，不再复读一遍 */
@@ -6256,7 +6287,7 @@ function aiSyncKeyUI() {
     session: ['session', '仅本次会话有效' + (aiKeyErr ? '：' + aiKeyErr : '')],
     error: ['err', '本机密钥不可用，请重新填写'],
   };
-  const m = map[aiKeyState] || map.empty;
+  const m = free ? ['ok', '本站服务器代付 · 每天 10 万 tokens，按服务器时间 0 点重置'] : (map[aiKeyState] || map.empty);
   apiSetState(m[0], m[1]);
 }
 /* 卡片品牌区：跟活跃连接换名字 / 换获取链接；余额只有 DeepSeek 官方接口才有 */
@@ -6623,6 +6654,18 @@ function bankRenderAmt() {
    卡面眼睛关掉时，这里也只显示打码后的金额。 */
 function apiKeyBalSync() {
   const btn = $('#aiKeyBtn'), badge = $('#aiKeyBal');
+  /* 本站免费额度：徽标位置直接显示今日剩余 token（服务器记账） */
+  if (aiQuotaFree() && aiQuota) {
+    const q = aiQuota;
+    const txt = '剩 ' + (q.remaining >= 10000 ? (Math.round(q.remaining / 1000) / 10) + '万' : String(q.remaining));
+    if (badge) { badge.textContent = txt; badge.hidden = false; }
+    const pw0 = $('#pwBal'); if (pw0) { pw0.textContent = txt; pw0.hidden = false; }
+    if (btn) {
+      btn.classList.add('has-bal');
+      btn.title = '本站代付：今日剩余 ' + q.remaining + ' / ' + q.limit + ' tokens（按服务器时间次日 0 点重置）';
+    }
+    return;
+  }
   const raw = AI_CONF.key ? apiBalText : '';
   const txt = raw ? bankMask(raw) : '';
   if (badge) { badge.textContent = txt; badge.hidden = !txt; }
