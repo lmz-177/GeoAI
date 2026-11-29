@@ -19,7 +19,12 @@ const crypto = require('node:crypto');
 
 const PORT = Number(process.env.PORT || 8000);
 const ROOT = __dirname;
-const AI_KEY = String(process.env.AI_KEY || '').trim();
+/* 平台不允许把密钥写进执行配置的 environment，所以支持随包装一个 secret.js
+   （只在构建目录里生成，不进仓库）；两者都没有时服务仍启动，但代理返回 503。 */
+let AI_KEY = String(process.env.AI_KEY || '').trim();
+if (!AI_KEY) {
+  try { AI_KEY = String(require('./secret').AI_KEY || '').trim(); } catch (e) { /* 没有 secret.js 也照常启动 */ }
+}
 const DAILY_LIMIT = Math.max(1, Number(process.env.DAILY_TOKEN_LIMIT || 100000));
 const UPSTREAM = String(process.env.DEEPSEEK_BASE || 'https://api.deepseek.com').replace(/\/+$/, '');
 const STORE = path.join(process.env.DATA_DIR || '/tmp', 'geoai-quota.json');
