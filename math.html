@@ -7,10 +7,16 @@
 
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="GeoAI">
 <meta name="format-detection" content="telephone=no">
+<meta name="theme-color" content="#f7f8fa">
 <title>GeoAI · 动态数学画板</title>
-<!-- 站点小图标：内联 SVG，省掉一次 favicon.ico 的 404 请求 -->
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23007aff'/%3E%3Cpath d='M8 22c4-11 12-11 16 0' fill='none' stroke='%23fff' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='12.4' r='2.6' fill='%23fff'/%3E%3C/svg%3E">
+<!-- 应用图标与启动动画同一套「变形色块」：SVG 会缓慢自转（支持动画的浏览器可见），
+     PNG 由启动动画那一帧直接渲染，装上桌面 / 添加到主屏后用同一张图。 -->
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" sizes="192x192" href="/icon-192.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <style>
 /* ===================================================================
    主题变量
@@ -4771,8 +4777,20 @@ const state = {
    版本号在左上角 GeoAI 打开的「更新与版本」弹窗里展示。改完版本号后，在
    APP_CHANGELOG 最上面补一条（版本、日期、类型、一句摘要、几条说明），
    新版本会自动出现在版本历史里。 */
-const APP_VERSION = '2.3.3';
+const APP_VERSION = '2.4.0';
 const APP_CHANGELOG = [
+  {
+    v: '2.4.0', date: '2026-11-29', tag: '服务器代付', code: '约 4.3 万行 · 2.7 MB',
+    lead: '新增「GeoAI 免费额度」：API Key 放服务端，浏览器全程拿不到；每人每天 10 万 tokens，日期与用量都按服务器时钟（Asia/Shanghai）计算。',
+    notes: [
+      '新增 Node.js 20 服务端（server.js）：托管静态页面，并把 /api/deepseek/* 转发到 DeepSeek，Key 只从部署环境变量读取，不进仓库、不下发到前端',
+      '服务商列表新增「GeoAI 免费额度」预设：Base URL 走站内 /api/deepseek/v1，免填 Key；模型 deepseek-chat / deepseek-reasoner',
+      '配额按匿名 uid（HttpOnly Cookie）记账，每人每天 100000 tokens；用尽返回 429 并提示次日 0 点重置，可切回自己的 Key',
+      '流式请求自动加 include_usage 并在服务端累计 usage；剩余额度不足时收紧 max_tokens，避免单次请求把额度用穿',
+      '工具排钥匙键的徽标直接显示「今日剩余」；切换服务商时自动拉取 /api/quota',
+      '应用图标换成启动动画那颗「变形色块」：SVG 版缓慢自转，PNG 由同一帧渲染；补齐 manifest（standalone）与 apple-touch-icon，可安装为独立窗口应用',
+    ],
+  },
   {
     v: '2.3.3', date: '2026-11-28', tag: '一块玻璃', code: '约 4.3 万行 · 2.7 MB',
     lead: '左侧侧栏改用设置里的液态玻璃（边缘折射 + 高光）：去掉自绘的白色反光层，内层面板透明化，Chromium 下能真正看到背后的网格与曲线在玻璃边缘被折弯。',
