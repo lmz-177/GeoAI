@@ -2192,6 +2192,22 @@ body:has(.aii-eff.on) .ai-dock{z-index:230}
 .btn:active{transform:scale(.97)}
 .btn.primary{background:var(--accent);border-color:transparent;color:#fff;box-shadow:0 2px 8px var(--accent-soft)}
 .btn.primary:hover{background:var(--accent-h)}
+/* ---------- 导出 .ggb 前的清单 ---------- */
+.ggb-exp-sum{display:flex;align-items:center;gap:14px;margin-bottom:10px;font-size:var(--fs-sm)}
+.ggb-exp-sum b{font-size:var(--fs-lg);font-variant-numeric:tabular-nums}
+.ggb-exp-sum .ok{color:#1a9d5a}
+.ggb-exp-sum .no{color:#d9534f}
+.ggb-exp-sum .tot{margin-left:auto;color:var(--text-3);font-size:var(--fs-xs)}
+.ggb-exp-note{font-size:var(--fs-xs);line-height:1.7;color:var(--text-2);background:var(--panel-3);border-radius:12px;padding:10px 12px;margin-bottom:14px}
+.ggb-exp-sec{margin-top:12px}
+.ggb-exp-sec h3{font-size:var(--fs-xs);font-weight:700;color:var(--text-3);letter-spacing:.04em;margin-bottom:6px}
+.ggb-exp-sec ul{display:flex;flex-direction:column;gap:2px}
+.ggb-exp-sec li{display:flex;align-items:center;gap:8px;padding:6px 9px;border-radius:9px;font-size:var(--fs-sm);background:var(--panel-2)}
+.ggb-exp-sec li b{font-weight:600;color:var(--text)}
+.ggb-exp-sec li i{font-style:normal;margin-left:auto;font-size:var(--fs-2xs);color:var(--text-3);flex-shrink:0}
+.ggb-exp-sec.bad li{background:rgba(217,83,79,.08)}
+.ggb-exp-sec.bad li b{color:#c4382f}
+.ggb-exp-sec.bad li i{color:#c4382f;max-width:64%;text-align:right;white-space:normal;line-height:1.45}
 /* ---------- 在线分享 ---------- */
 /* 两块面板（生成 / 打开）用同一套分段控件切换；生成面板先给出「当前构造多大」，
    用户不用猜 20 万字符还剩多少余量。 */
@@ -4777,8 +4793,19 @@ const state = {
    版本号在左上角 GeoAI 打开的「更新与版本」弹窗里展示。改完版本号后，在
    APP_CHANGELOG 最上面补一条（版本、日期、类型、一句摘要、几条说明），
    新版本会自动出现在版本历史里。 */
-const APP_VERSION = '2.4.0';
+const APP_VERSION = '2.5.0';
 const APP_CHANGELOG = [
+  {
+    v: '2.5.0', date: '2026-11-29', tag: '导出清单', code: '约 4.3 万行 · 2.7 MB',
+    lead: '导出 .ggb 前先弹一张清单：哪些对象会写进文件、哪些会被跳过、各自原因是什么，确认后才生成文件。',
+    notes: [
+      '菜单「导出为 GeoGebra 文件 (.ggb)」改为先打开清单面板：顶部汇总可导出 / 跳过数量，下面按「会写进 .ggb」「不会写入」两栏逐条列出对象名与类型',
+      '跳过原因写到具体对象上：轨迹（点集扫描）、图片（需位图字节）、不等式区域、含对象引用的列表、参数曲线表达式、角 / 圆弧信息不全、以及暂未支持的类型',
+      '清单来自导出流程本身的一次试跑（buildGGB），不另写一套类型判断，避免面板说能导出、实际又被跳过',
+      'HTML 卡片单独统计并说明 .ggb 里没有对应结构；面板底部说明导出的是「当前值 + 一层构造命令」',
+      '站点回到纯静态：移除服务端免费额度入口与配额徽标，接口 Key 仍只保存在本机',
+    ],
+  },
   {
     v: '2.4.0', date: '2026-11-29', tag: '服务器代付', code: '约 4.3 万行 · 2.7 MB',
     lead: '新增「GeoAI 免费额度」：API Key 放服务端，浏览器全程拿不到；每人每天 10 万 tokens，日期与用量都按服务器时钟（Asia/Shanghai）计算。',
@@ -5903,13 +5930,6 @@ const APP_CHANGELOG = [
    caps 是该服务商支持的能力（联网检索 / 余额 / 文档解析 / 语音 / 安全校验）。 */
 const AI_PRESETS = [
   /* ── 国内 ── */
-  /* 本站免费额度：请求走自己的服务端（/api/deepseek），由服务器注入 DeepSeek Key，
-     浏览器拿不到 Key；每人每天 10 万 tokens，日期与用量都按服务器时钟计算。 */
-  { id: 'geofree', name: 'GeoAI 免费额度', base: '/api/deepseek/v1', proto: 'openai', think: 'none',
-    local: true, free: true, ctx: 128000,
-    models: ['deepseek-chat', 'deepseek-reasoner'], model: 'deepseek-chat',
-    tag: '国内', color: '#0a84ff', desc: '服务器代付 · 每天 10 万 token',
-    keyHint: '由本站服务器代付，不需要填 API Key；每人每天 100000 tokens，按服务器时间次日 0 点重置' },
   { id: 'deepseek', name: 'DeepSeek', base: 'https://api.deepseek.com', proto: 'openai', think: 'deepseek',
     keyUrl: 'https://platform.deepseek.com/api_keys', balance: true, web: true, files: true, voice: true, safety: true,
     ctx: 1000000, models: ['deepseek-v4-flash', 'deepseek-v4-pro'], model: 'deepseek-v4-flash',
@@ -6085,26 +6105,6 @@ function aiConnCtx(c) {
 function aiConnName(c) { return (c && c.name) || (AI_PRESET_BY[(c || {}).preset] || {}).name || '自定义'; }
 /* 当前思考强度对应的「推理参数」是否真能生效（协议不支持时 UI 上明说） */
 function aiConnThink(c) { return (c && c.think) || (AI_PRESET_BY[(c || {}).preset] || {}).think || 'none'; }
-/* 本站免费额度：今日用量由服务端记账（含日期边界），这里只做展示 */
-let aiQuota = null, aiQuotaTimer = 0, aiQuotaBusy = false;
-function aiQuotaFree() {
-  const c = aiConnAny();
-  return !!(c && (AI_PRESET_BY[c.preset] || {}).free);
-}
-function aiQuotaFetch() {
-  if (!aiQuotaFree() || aiQuotaBusy) return;
-  aiQuotaBusy = true;
-  fetch('/api/quota', { cache: 'no-store' })
-    .then(r => r.json())
-    .then(j => {
-      if (j && Number.isFinite(j.limit) && Number.isFinite(j.remaining)) { aiQuota = j; apiKeyBalSync(); }
-    })
-    .catch(() => { })
-    .finally(() => { aiQuotaBusy = false; });
-  if (!aiQuotaTimer) {
-    aiQuotaTimer = setInterval(() => { if (aiQuotaFree()) aiQuotaFetch(); }, 180000);
-  }
-}
 /* 把活跃连接同步进 AI_CONF / 全局状态胶囊（切换 / 保存 / 删除后都要走一遍） */
 function aiSyncActive() {
   const c = aiConnAny();
@@ -6113,7 +6113,6 @@ function aiSyncActive() {
   /* 联网开关只对支持服务商服务端工具的连接保留 */
   if (c && !aiConnCaps(c).web && state.aiWeb) { state.aiWeb = false; }
   aiProvChipSync();
-  aiQuotaFetch();
   apiKeyBalSync();
   aiSyncKeyUI();
   try { document.dispatchEvent(new CustomEvent('provsync')); } catch (e) { }
@@ -6292,8 +6291,7 @@ function aiSyncKeyUI() {
   if (view) view.hidden = false;
   if (fold) fold.classList.remove('editing');
   const tag = $('#bankSavedTag');
-  const free = aiQuotaFree();
-  if (tag) tag.textContent = free ? '本站代付' : ({
+  if (tag) tag.textContent = ({
     saved: '已加密保存', session: '仅本次会话', local: '本地模型 · 无需 Key', empty: '', error: '密钥不可用', saving: '加密中…',
   })[aiKeyState] || '';
   /* 已保存时结论已经写在封存卡上，状态行只剩一枚绿点，不再复读一遍 */
@@ -6305,7 +6303,7 @@ function aiSyncKeyUI() {
     session: ['session', '仅本次会话有效' + (aiKeyErr ? '：' + aiKeyErr : '')],
     error: ['err', '本机密钥不可用，请重新填写'],
   };
-  const m = free ? ['ok', '本站服务器代付 · 每天 10 万 tokens，按服务器时间 0 点重置'] : (map[aiKeyState] || map.empty);
+  const m = map[aiKeyState] || map.empty;
   apiSetState(m[0], m[1]);
 }
 /* 卡片品牌区：跟活跃连接换名字 / 换获取链接；余额只有 DeepSeek 官方接口才有 */
@@ -6672,18 +6670,6 @@ function bankRenderAmt() {
    卡面眼睛关掉时，这里也只显示打码后的金额。 */
 function apiKeyBalSync() {
   const btn = $('#aiKeyBtn'), badge = $('#aiKeyBal');
-  /* 本站免费额度：徽标位置直接显示今日剩余 token（服务器记账） */
-  if (aiQuotaFree() && aiQuota) {
-    const q = aiQuota;
-    const txt = '剩 ' + (q.remaining >= 10000 ? (Math.round(q.remaining / 1000) / 10) + '万' : String(q.remaining));
-    if (badge) { badge.textContent = txt; badge.hidden = false; }
-    const pw0 = $('#pwBal'); if (pw0) { pw0.textContent = txt; pw0.hidden = false; }
-    if (btn) {
-      btn.classList.add('has-bal');
-      btn.title = '本站代付：今日剩余 ' + q.remaining + ' / ' + q.limit + ' tokens（按服务器时间次日 0 点重置）';
-    }
-    return;
-  }
   const raw = AI_CONF.key ? apiBalText : '';
   const txt = raw ? bankMask(raw) : '';
   if (badge) { badge.textContent = txt; badge.hidden = !txt; }
@@ -27589,7 +27575,7 @@ function doMenuAction(a) {
     case 'open': openFileDialog(); break;
     case 'save': saveFile(); break;
     case 'exportPng': exportPng(); break;
-    case 'exportGGB': exportGGB(); break;
+    case 'exportGGB': ggbExportPanel(); break;
     case 'exportCmd': exportCmd(); break;
     case 'copyCmd': copyToast(exportCmdText(), '命令脚本已复制'); break;
     case 'shareOnline': openShareDialog('create'); break;
@@ -28327,10 +28313,21 @@ function ggbStyle(o, withLine) {
    不等式区域依赖我们自己的求解器。app 里功能照旧保留，只是不写进 .ggb：
    buildGGB 里没有对应分支的对象会落到最后的「未写出」统计里，如实告诉用户。 */
 let ggbSkipped = [];
+/* 导出前清单：对象 id → 具体原因；ggbWritten 是真正写进文件的 id 集合。
+   两者都由 buildGGB 在一次试跑里填好，面板只读它们，不重复猜类型。 */
+let ggbSkipWhy = new Map();
+let ggbWritten = new Set();
+function ggbSkip(o, why) {
+  const nm = (o && (o.label || o.type)) || '对象';
+  if (!ggbSkipped.includes(nm)) ggbSkipped.push(nm);
+  if (o) ggbSkipWhy.set(o.id, why);
+}
 /* ggbStyle 里要把 showCond 的 id 换成导出 label，buildGGB 开始时把 labels 挂进来 */
 let ggbLabels = null;
 function buildGGB() {
   ggbSkipped = [];
+  ggbSkipWhy = new Map();
+  ggbWritten = new Set();
   const used = new Set(), labels = new Map();
   let auto = 0, k = 0;
   /* GeoGebra 的标签允许希腊字母（θ / φ 就是原生标签），只放行 ASCII 会把它们
@@ -28668,7 +28665,7 @@ function buildGGB() {
       const sq = o.def.seq || {};
       const T = s => ggbToGgbExpr(String(s == null ? '' : s), o);
       const src = sq.raw || sq.src, lo = sq.rawLo || sq.lo, hi = sq.rawHi || sq.hi;
-      if (!src || !lo || !hi) { ggbSkipped.push(lb); continue; }
+      if (!src || !lo || !hi) { ggbSkip(o, '序列缺少变量或起止范围，无法写成 Sequence(...)'); continue; }
       body.push(cmd('Sequence', [ggbEsc(T(src)), ggbEsc(sq.v || 'k'), ggbEsc(T(lo)), ggbEsc(T(hi))], lb));
       body.push('<element type="list" label="' + lb + '">' + ggbStyle(o, false) + '</element>');
       emitted.add(o.id);
@@ -28763,11 +28760,11 @@ function buildGGB() {
     } else if (o.type === 'function') {
       const exp = o.src || '';
       /* 拟合 / 求导出来的函数没有可回写的解析式，交给折线近似 */
-      if (!exp || o.kind === 'derived' || o.kind === 'fit') continue;
+      if (!exp || o.kind === 'derived' || o.kind === 'fit') { ggbSkip(o, '拟合 / 求导得到的函数没有可回写的解析式'); continue; }
       /* GeoGebra 只认它自己的英文函数名（sin / sqrt / abs…），含中文或其它
          我们自己的写法就跳过这个对象——导出里少一个，总比让 GeoGebra 卡在
          一个解析不了的表达式上好。app 里的对象本身不动。 */
-      if (!/^[A-Za-z0-9_+\-*/^().,\s]+$/.test(exp)) continue;
+      if (!/^[A-Za-z0-9_+\-*/^().,\s]+$/.test(exp)) { ggbSkip(o, '函数式含本画板特有写法（中文 / 特殊符号），GeoGebra 无法解析'); continue; }
       const va = (o.def && o.def.var) || 'x';
       /* 右边可能引用滑动条 / 数值对象（c = r + h + k），名字要换成导出的 label，
          否则 GeoGebra 里这些名字不存在，函数就成了含未定义变量的废式子 */
@@ -28782,7 +28779,7 @@ function buildGGB() {
       emitted.add(o.id);
     } else if (o.type === 'list') {
       const arr = Array.isArray(o.value) ? o.value : null;
-      if (!arr || !arr.length || !arr.every(v => isNum(v))) { ggbSkipped.push(o.label || '列表'); continue; }
+      if (!arr || !arr.length || !arr.every(v => isNum(v))) { ggbSkip(o, '只有纯数值列表能写进 .ggb；含对象引用的列表请改用 Sequence 生成'); continue; }
       body.push('<expression label="' + lb + '" exp="{' + arr.map(ggbNum).join(', ') + '}"/>');
       body.push('<element type="list" label="' + lb + '">' + ggbStyle(o, false) + '</element>');
       emitted.add(o.id);
@@ -28836,7 +28833,7 @@ function buildGGB() {
          （原生 s39 就是这个写法）。表达式只放行 GeoGebra 自己能解析的字符集。 */
       const xs = o.def && o.def.xs, ys = o.def && o.def.ys, tv = (o.def && o.def.t) || 't';
       const okExp = s => typeof s === 'string' && /^[A-Za-z0-9_+\-*/^().,\s]+$/.test(s);
-      if (!okExp(xs) || !okExp(ys) || !isNum(o.def.t0) || !isNum(o.def.t1)) { ggbSkipped.push(o.label || '参数曲线'); continue; }
+      if (!okExp(xs) || !okExp(ys) || !isNum(o.def.t0) || !isNum(o.def.t1)) { ggbSkip(o, '参数曲线只支持 x(t)、y(t) 的基础运算与数值区间'); continue; }
       body.push(cmd('CurveCartesian', [ggbEsc(xs), ggbEsc(ys), tv, ggbNum(o.def.t0), ggbNum(o.def.t1)], lb));
       body.push('<element type="curvecartesian" label="' + lb + '">' + ggbStyle(o) + '</element>');
       emitted.add(o.id);
@@ -28878,14 +28875,14 @@ function buildGGB() {
       }
       /* GeoAngle 存弧度；我们的 o.value 默认是度 */
       const rad = isNum(d.rad) ? d.rad : (isNum(o.value) ? o.value * Math.PI / 180 : NaN);
-      if (!ins || !isNum(rad)) { ggbSkipped.push(o.label || '角度'); continue; }
+      if (!ins || !isNum(rad)) { ggbSkip(o, '角的两条边或角度值不完整，无法写成 Angle(...)'); continue; }
       body.push(cmd('Angle', ins, lb));
       body.push('<element type="angle" label="' + lb + '"><angleStyle val="0"/><value val="'
         + ggbNum(rad) + '"/>' + ggbStyle(o) + '<arcSize val="30"/></element>');
       emitted.add(o.id);
     } else if (o.type === 'arc' || o.type === 'sector') {
       const c = d.c, r = d.r;
-      if (!c || !isNum(r) || !(r > 0)) { ggbSkipped.push(o.label || '圆弧'); continue; }
+      if (!c || !isNum(r) || !(r > 0)) { ggbSkip(o, '圆弧缺少圆心或半径信息'); continue; }
       const isSec = o.type === 'sector';
       /* 圆本身（圆心 c、半径 r）的六系数，隐藏圆和 conicpart 都要用 */
       const q = { A: 1, B: 0, C: 1, D: -2 * c.x, E: -2 * c.y, F: c.x * c.x + c.y * c.y - r * r };
@@ -28940,7 +28937,7 @@ function buildGGB() {
           addPt(c.x + r * Math.cos(a2), c.y + r * Math.sin(a2)));
         if (pp) { ins = pp; cname = isSec ? 'Sector' : 'Arc'; }
       }
-      if (!ins || ins.some(x => !x)) { ggbSkipped.push(o.label || '圆弧'); continue; }
+      if (!ins || ins.some(x => !x)) { ggbSkip(o, '圆弧的圆心 / 端点依赖了没写进文件的对象'); continue; }
       /* conicpart = 圆锥曲线的一段：圆本身用 <matrix> 写出来，弧的参数由命令负责 */
       body.push(cmd(cname, ins, lb));
       body.push(conicXml('conicpart', lb, o, q, null,
@@ -28949,11 +28946,20 @@ function buildGGB() {
     }
   }
   /* 没写出去的对象统一报一次，别让用户以为导出是全量的 */
+  const skipWhyOf = o => {
+    if (o.type === 'lineq') return '不等式区域依赖本画板的求解器';
+    if (o.type === 'locus') return '轨迹是扫描出来的点集，GeoGebra 需要可重算的 Locus';
+    if (o.type === 'image') return '图片需要把位图字节一起写进 .ggb';
+    if (o.type === 'ineq' || o.type === 'inequality') return '不等式区域依赖本画板的求解器';
+    if (o.type === 'card') return 'HTML 卡片不在 .ggb 的结构里';
+    return '这种对象类型还没有对应的 .ggb 写法';
+  };
   for (const o of objs) {
     if (emitted.has(o.id)) continue;
-    const nm = o.label || o.type;
-    if (!ggbSkipped.includes(nm)) ggbSkipped.push(nm);
+    /* 前面分支已经写明原因的（列表 / 圆弧 / 角…）不要被这里的兜底覆盖 */
+    if (!ggbSkipWhy.has(o.id)) ggbSkip(o, skipWhyOf(o));
   }
+  ggbWritten = new Set(emitted);
   const W = canvas.clientWidth || 800, H = canvas.clientHeight || 600;
   const sc = state.view.scale || 50;
   const xZero = W / 2 - state.view.cx * sc, yZero = H / 2 + state.view.cy * sc;
@@ -29009,11 +29015,50 @@ function zipStore(name, text) {
   put(local); put(nm); put(data); put(central); put(nm); put(eocd);
   return out;
 }
+/* 导出前的清单：先试跑一遍 buildGGB，只取「写了哪些 / 没写哪些 + 原因」，
+   面板里逐条列出，用户确认后才真正生成文件。 */
+const GGB_TYPE_NAME = {
+  point: '点', line: '直线', segment: '线段', ray: '射线', vector: '向量', circle: '圆',
+  conic: '圆锥曲线', polygon: '多边形', polyline: '折线', function: '函数', numeric: '数值', number: '数值',
+  slider: '滑动条', angle: '角', text: '文本', list: '列表', sequence: '序列', boolean: '布尔值',
+  button: '按钮', input: '输入框', dropdown: '下拉列表', checkbox: '复选框',
+  arc: '圆弧', sector: '扇形', locus: '轨迹', image: '图片', ineq: '不等式', lineq: '不等式', curve: '参数曲线', chart: '图表',
+};
+function ggbTypeName(o) { return GGB_TYPE_NAME[(o && o.type) || ''] || (o && o.type) || '对象'; }
+function ggbExportPanel() {
+  if (basicBlocked('导出 GeoGebra 文件')) return;
+  const objs = state.objects.filter(o => o && !o.aux);
+  const cards = (state.cards || []).length;
+  if (!objs.length && !cards) { toast('画布上还没有可以导出的对象'); return; }
+  buildGGB();                                    /* 试跑：填好 ggbWritten / ggbSkipWhy */
+  const good = objs.filter(o => ggbWritten.has(o.id));
+  const bad = objs.filter(o => !ggbWritten.has(o.id));
+  const row = (o, why) => '<li><b>' + esc(o.label || ggbTypeName(o)) + '</b>'
+    + '<span style="color:var(--text-3);font-size:var(--fs-2xs)">' + esc(ggbTypeName(o)) + '</span>'
+    + (why ? '<i>' + esc(why) + '</i>' : '') + '</li>';
+  let html = '<div class="ggb-exp-sum"><span class="ok">可导出 <b>' + good.length + '</b></span>'
+    + (bad.length ? '<span class="no">跳过 <b>' + bad.length + '</b></span>' : '')
+    + '<span class="tot">共 ' + objs.length + ' 个对象</span></div>'
+    + '<div class="ggb-exp-note">导出的是「当前值 + 一层构造命令」：点、线、圆、函数、多边形、滑动条、文本等会保留定义与样式，依赖尽量还原；HTML 卡片与画布图片不写进文件。</div>';
+  if (good.length) {
+    html += '<div class="ggb-exp-sec"><h3>会写进 .ggb</h3><ul>' + good.map(o => row(o, '')).join('') + '</ul></div>';
+  }
+  if (bad.length) {
+    html += '<div class="ggb-exp-sec bad"><h3>不会写入（' + bad.length + '）</h3><ul>'
+      + bad.map(o => row(o, ggbSkipWhy.get(o.id) || '暂不支持这种类型')).join('') + '</ul></div>';
+  }
+  if (cards) {
+    html += '<div class="ggb-exp-sec bad"><h3>其它</h3><ul><li><b>' + cards + ' 张 HTML 卡片</b><i>.ggb 里没有对应的结构</i></li></ul></div>';
+  }
+  confirmDialog({
+    title: '导出 GeoGebra 文件', body: html,
+    okText: good.length ? '导出 .ggb（' + good.length + '）' : '仍然导出', cancelText: '取消',
+  }).then(ok => { if (ok) exportGGB(); });
+}
 function exportGGB() {
   if (basicBlocked('导出 GeoGebra 文件')) return;
   try {
-    const bytes = zipStore('geogebra.xml', buildGGB());
-    downloadBlob(new Blob([bytes], { type: 'application/octet-stream' }), '构造-' + stamp() + '.ggb');
+    const bytes = zipStore('geogebra.xml', buildGGB());    downloadBlob(new Blob([bytes], { type: 'application/octet-stream' }), '构造-' + stamp() + '.ggb');
     toast(ggbSkipped.length
       ? '已导出 .ggb；' + ggbSkipped.length + ' 个对象无法写进 GeoGebra 文件，已跳过：' + ggbSkipped.slice(0, 4).join('、') + (ggbSkipped.length > 4 ? '…' : '')
       : '已导出 .ggb，可直接用 GeoGebra 打开', 'ok');
