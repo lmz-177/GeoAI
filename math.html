@@ -9,7 +9,6 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="GeoAI">
 <meta name="format-detection" content="telephone=no">
-<meta name="theme-color" content="#f7f8fa">
 <title>GeoAI · 动态数学画板</title>
 <!-- 应用图标与启动动画同一套「变形色块」：SVG 会缓慢自转（支持动画的浏览器可见），
      PNG 由启动动画那一帧直接渲染，装上桌面 / 添加到主屏后用同一张图。 -->
@@ -4842,8 +4841,17 @@ const state = {
    版本号在左上角 GeoAI 打开的「更新与版本」弹窗里展示。改完版本号后，在
    APP_CHANGELOG 最上面补一条（版本、日期、类型、一句摘要、几条说明），
    新版本会自动出现在版本历史里。 */
-const APP_VERSION = '2.5.1';
+const APP_VERSION = '2.5.2';
 const APP_CHANGELOG = [
+  {
+    v: '2.5.2', date: '2026-12-18', tag: '修复', code: '约 4.4 万行 · 2.8 MB',
+    lead: '修掉两处遗留问题：手机状态栏的主题色不跟随深色切换；π / e 的逐位计算跨过内置 5 万位后像卡住。',
+    notes: [
+      '去掉页面头部重复的 theme-color 标签，只保留由脚本维护的那一条，切深色 / 浅色时状态栏颜色真正跟着走',
+      'π / e 逐位计算在 5 万位分界处先落在 50000 位（内置值秒出），不再一步跳到 50432 位重新硬算',
+      '暂停后马上继续会复用仍在进行的同一份计算，不再向 Worker 队列重复排一份同样的活',
+    ],
+  },
   {
     v: '2.5.1', date: '2026-12-18', tag: '上传胶囊', code: '约 4.4 万行 · 2.8 MB',
     lead: '添加图片 / 文档时，输入条上方浮出一枚上传进度胶囊：白环包着绿色填充条，云上传图标落在绿色上变白，右上角百分比走到 100% 后泛绿光并提示已添加。',
@@ -22149,8 +22157,21 @@ function casScaledStr(v, n, guard) {
   const s = v.toString().padStart(n + guard + 1, '0');
   return s[0] + '.' + s.slice(1, n + 1);
 }
-/* 异步算 π / e 的 n 位小数：有 Worker 就多线程并行，没有就退回同步实现 */
+/* 异步算 π / e 的 n 位小数：有 Worker 就多线程并行，没有就退回同步实现。
+   同一组 (kind, n) 正在算时直接复用那一个 Promise：暂停后马上继续会请求同样的位数，
+   不再往 Worker 队列里重复排一份活。 */
+const CAS_BIG_PENDING = new Map();
 function casBigAsync(kind, n) {
+  /* 前 5 万位内置：直接截取，秒出 */
+  if (kind !== 'e' && n <= CAS_PI_50K.length) return Promise.resolve('3.' + CAS_PI_50K.slice(0, n));
+  const key = kind + ':' + n;
+  const pending = CAS_BIG_PENDING.get(key);
+  if (pending) return pending;
+  const p = casBigCompute(kind, n).finally(() => CAS_BIG_PENDING.delete(key));
+  CAS_BIG_PENDING.set(key, p);
+  return p;
+}
+function casBigCompute(kind, n) {
   const pool = casPool();
   if (!pool.length) return Promise.resolve(kind === 'e' ? bigEStr(n) : bigPiStr(n));
   const guard = 16;
@@ -22160,8 +22181,6 @@ function casBigAsync(kind, n) {
       .then(v => casScaledStr(BigInt(S) + v, n, guard))
       .catch(() => bigEStr(n));
   }
-  /* 前 5 万位内置：直接截取，秒出 */
-  if (n <= CAS_PI_50K.length) return Promise.resolve('3.' + CAS_PI_50K.slice(0, n));
   /* atan(1/5) 占绝大部分项，切成 K 段并行；atan(1/239) 项数很少，单独一段 */
   const K = Math.max(1, pool.length - 1);
   const kMax = Math.ceil((n + guard + 20) / (2 * Math.log10(5)));
@@ -22205,7 +22224,9 @@ function casLiveOpen(kind) {
 function casLiveStep() {
   if (!CAS_LIVE.running) return;
   const gen = ++CAS_LIVE.gen;
-  const next = CAS_LIVE.shown < 1024 ? Math.max(5, CAS_LIVE.shown * 2) : CAS_LIVE.shown + 1024;
+  let next = CAS_LIVE.shown < 1024 ? Math.max(5, CAS_LIVE.shown * 2) : CAS_LIVE.shown + 1024;
+  /* 内置 5 万位是秒出的分界：跨过它之前先落在 50000，别一步跳到 50432 去重算 */
+  if (CAS_LIVE.kind !== 'e' && CAS_LIVE.shown < CAS_PI_50K.length && next > CAS_PI_50K.length) next = CAS_PI_50K.length;
   casBigAsync(CAS_LIVE.kind, next).then(v => {
     /* 暂停 / 重新开始后这一份结果就作废，别把旧位数写回去 */
     if (gen !== CAS_LIVE.gen || !CAS_LIVE.running) return;
@@ -32196,22 +32217,31 @@ async function runUITest() {
     if ($('#updCal').classList.contains('hidden')) throw new Error('点按钮没有展开日历');
     if (tg.getAttribute('aria-expanded') !== 'true') throw new Error('展开后 aria-expanded 不对');
     if ($$('#updCal .uc-wd').length !== 7) throw new Error('日历缺少星期表头');
+    /* 日历默认显示当前版本所在的月份：天数按那个月实际算，别写死月份 */
+    const curYM = ((APP_CHANGELOG[0] || {}).date || '').slice(0, 7);
+    const ymParts = /^(\d{4})-(\d{2})$/.exec(curYM);
+    const calY = ymParts ? +ymParts[1] : new Date().getFullYear();
+    const calM = ymParts ? +ymParts[2] - 1 : new Date().getMonth();
+    const daysIn = (y, m) => new Date(y, m + 1, 0).getDate();
     const days = $$('#updCal .uc-day');
-    if (days.length !== 30) throw new Error('2026 年 11 月应显示 30 个日期：' + days.length);
-    const dateSet = new Set(APP_CHANGELOG.map(e => e.date));
+    if (days.length !== daysIn(calY, calM)) throw new Error(calY + ' 年 ' + (calM + 1) + ' 月应显示 ' + daysIn(calY, calM) + ' 个日期：' + days.length);
+    const dateSet = new Set(APP_CHANGELOG.filter(e => (e.date || '').slice(0, 7) === curYM).map(e => e.date));
     if (days.filter(d => d.classList.contains('has-upd')).length !== dateSet.size) throw new Error('有更新的日期没有全部高亮');
     if (!$('#updCal .uc-day.sel')) throw new Error('日历没有选中当前版本那天');
     /* 当月更新条数贴在月份右边 */
-    const monthN = APP_CHANGELOG.filter(e => (e.date || '').slice(0, 7) === '2026-11').length;
+    const monthN = APP_CHANGELOG.filter(e => (e.date || '').slice(0, 7) === curYM).length;
     const mc = $('#updCal .uc-mcount');
     if (!mc || mc.textContent.indexOf(monthN + ' 条') !== 0) throw new Error('当月更新条数不对：' + (mc ? mc.textContent : '无'));
     const m0 = $('#updCal .uc-month').textContent;
     $('#updCal .uc-next').click(); await sleep(0);
     if ($('#updCal .uc-month').textContent === m0) throw new Error('日历不能翻月');
-    if ($$('#updCal .uc-day').length !== 31) throw new Error('翻月后日期数量不对');
-    if ($('#updCal .uc-mcount').textContent.indexOf('0 条') !== 0) throw new Error('无更新的月份应显示 0 条更新');
+    if ($$('#updCal .uc-day').length !== daysIn(calY, calM + 1)) throw new Error('翻月后日期数量不对');
+    const nm = new Date(calY, calM + 1, 1);
+    const nextYM = nm.getFullYear() + '-' + updPad2(nm.getMonth() + 1);
+    const nextN = APP_CHANGELOG.filter(e => (e.date || '').slice(0, 7) === nextYM).length;
+    if ($('#updCal .uc-mcount').textContent.indexOf(nextN + ' 条') !== 0) throw new Error('翻月后更新条数不对：' + $('#updCal .uc-mcount').textContent);
     $('#updCal .uc-prev').click(); await sleep(0);
-    if ($$('#updCal .uc-other').length !== 12) throw new Error('月历没有用相邻月份补齐六行');
+    if ($$('#updCal .uc-other').length !== 42 - daysIn(calY, calM)) throw new Error('月历没有用相邻月份补齐六行');
     const day1 = $$('#updCal .uc-day.has-upd')[0];
     const day1Date = day1.dataset.date;
     day1.click(); await sleep(0);
