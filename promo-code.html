@@ -15,16 +15,17 @@
    ------------------------------------------------------------
    整片是「时间 t 的纯函数」：render(t) 不依赖上一帧，也不依赖 rAF，
    逐帧截图即可导出视频，画面完全可复现。
-   1080×1920 / 30fps / 24s / 4 个镜头：
+   1080×1920 / 30fps / 30s / 5 个镜头：
      1  0.0– 6.2  一句话作图：AI 指令 → 圆 + 外切正方形 + 四个切点
      2  6.2–12.2  输入即所得：输入函数式，曲线生长
      3 12.2–18.2  HTML 卡片：一张玻璃数据卡，代码即界面
-     4 18.2–24.0  收尾：变形色块 + GeoAI + 网址
+     4 18.2–24.2  导入文件：绿色上传胶囊 0→100%，拖入 .ggb / 图片即打开
+     5 24.2–30.0  收尾：变形色块 + GeoAI + 网址
    上半屏是浅色 UI 预览，下半屏是暗色代码编辑器（边打边画，进度到 100%）。
    ------------------------------------------------------------ */
-const W = 1080, H = 1920, DUR = 24, FPS = 30;
+const W = 1080, H = 1920, DUR = 30, FPS = 30;
 const TOP_H = 1080;
-const CUTS = [6.2, 12.2, 18.2];
+const CUTS = [6.2, 12.2, 18.2, 24.2];
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d', { alpha: false });
 const F = "'Noto Sans CJK SC','PingFang SC','Microsoft YaHei',sans-serif";
@@ -178,7 +179,7 @@ function overlay(t) {
 
 /* ── 顶部信息条：镜号 + 功能名 + 进度百分比 ───────────────── */
 function topStrip(idx, name, ts, u) {
-  txt('0' + idx + ' / 04', 64, 84, { size: 21, weight: 700, color: ACC, font: FM, ls: 1 });
+  txt('0' + idx + ' / 05', 64, 84, { size: 21, weight: 700, color: ACC, font: FM, ls: 1 });
   txt(name, 64 + 112, 84, { size: 29, weight: 700, color: INK });
   const pct = ts.total ? Math.round(ts.typed / ts.total * 100) : 0;
   const done = pct >= 100;
@@ -774,8 +775,145 @@ function S3(u, ts) {
   ], null);
 }
 
-/* ── 镜头 4：收尾 ─────────────────────────────────────────── */
-function S4(u) {
+/* ── 镜头 4：导入文件（绿色上传胶囊 0→100%）───────────────── */
+const P_CLOUD = new Path2D('M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242');
+const P_UP = new Path2D('M12 13v8M8 17l4-4 4 4');
+function cloudIcon(cx, cy, size, color, lw) {
+  ctx.save();
+  ctx.translate(cx - size / 2, cy - size / 2);
+  ctx.scale(size / 24, size / 24);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = lw || 1.9;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.stroke(P_CLOUD);
+  ctx.stroke(P_UP);
+  ctx.restore();
+}
+function S4Upload(u, ts) {
+  const px = 210, py = 468, pw = 660, ph = 148, pr = 74;
+  const cx = px + pw / 2, cy = py + ph / 2;
+
+  /* 上传进度：点击后 1.05s 开始，3.55s 到 100% */
+  const prog = eio(ss(1.05, 3.55, u));
+  const pct = Math.round(prog * 100);
+  const done = prog >= 1;
+
+  const appear = ss(0, .45, u);
+  const pop = .88 + .12 * bo(cl(u / .5));
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(pop, pop);
+  ctx.translate(-cx, -cy);
+  ctx.globalAlpha *= appear;
+
+  /* 完成后的绿色光晕 */
+  if (done) {
+    const ga = ss(3.55, 3.95, u);
+    const rg = ctx.createRadialGradient(cx, cy, 40, cx, cy, 430);
+    rg.addColorStop(0, 'rgba(47,125,80,' + (.20 * ga) + ')');
+    rg.addColorStop(1, 'rgba(47,125,80,0)');
+    ctx.fillStyle = rg;
+    ctx.fillRect(cx - 460, cy - 460, 920, 920);
+  }
+
+  /* 白色外环 + 投影 */
+  ctx.save();
+  shadow(60, 24, 'rgba(20,60,40,.22)');
+  rr(px - 14, py - 14, pw + 28, ph + 28, pr + 14);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  noShadow();
+  ctx.restore();
+
+  /* 轨道 */
+  rr(px, py, pw, ph, pr);
+  ctx.fillStyle = '#eef2f0';
+  ctx.fill();
+  /* 进度填充 */
+  if (prog > 0) {
+    ctx.save();
+    rr(px, py, pw, ph, pr);
+    ctx.clip();
+    const fw = pw * prog;
+    const g = ctx.createLinearGradient(0, py, 0, py + ph);
+    g.addColorStop(0, '#57a97b');
+    g.addColorStop(.55, '#3d8f62');
+    g.addColorStop(1, '#2c7a50');
+    ctx.fillStyle = g;
+    rr(px, py, Math.max(fw, 2), ph, pr);
+    ctx.fill();
+    /* 顶部高光条 */
+    ctx.fillStyle = 'rgba(255,255,255,.14)';
+    rr(px + 6, py + 5, Math.max(fw - 12, 0), 44, 22);
+    ctx.fill();
+    ctx.restore();
+  }
+  /* 内描边 */
+  ctx.strokeStyle = 'rgba(20,60,40,.10)';
+  ctx.lineWidth = 1.5;
+  rr(px + .75, py + .75, pw - 1.5, ph - 1.5, pr - .75);
+  ctx.stroke();
+
+  /* 云上传图标（落在绿色填充上时变白，否则深绿） */
+  const iconCx = px + 86;
+  const iconCy = cy + (prog > 0 && !done ? -3 * Math.abs(Math.sin(u * 6)) : 0);
+  const covered = prog * pw > 104;
+  ctx.save();
+  if (covered) shadow(10, 3, 'rgba(10,40,24,.35)');
+  cloudIcon(iconCx, iconCy, 62, covered ? '#ffffff' : '#2f7d50', 2.0);
+  noShadow();
+  ctx.restore();
+
+  /* 右上角百分比（参考图：在胶囊上方靠右） */
+  let pp = 1;
+  if (done) {
+    const dt = u - 3.55;
+    if (dt > 0 && dt < .5) pp = 1 + .14 * Math.exp(-Math.pow(dt / .12, 2));
+  }
+  ctx.save();
+  ctx.translate(px + pw - 6, py - 42);
+  ctx.scale(pp, pp);
+  ctx.font = '800 64px ' + F;
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = done ? '#2f7d50' : '#3d8f62';
+  ctx.fillText(pct + '%', 0, 0);
+  ctx.restore();
+
+  /* 完成后的文件胶囊 */
+  const fa = ss(3.7, 4.1, u);
+  if (fa > 0) {
+    const fr = (1 - eo(ss(3.7, 4.1, u))) * 18;
+    const fw = 470, fh = 68, fx = cx - fw / 2, fy = 676 + fr;
+    glass(fx, fy, fw, fh, 34, fa, true);
+    ctx.save();
+    ctx.globalAlpha *= fa;
+    ctx.fillStyle = OK;
+    ctx.beginPath(); ctx.arc(fx + 40, fy + 34, 15, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#fff';
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(fx + 33, fy + 34); ctx.lineTo(fx + 38, fy + 40); ctx.lineTo(fx + 47, fy + 29);
+    ctx.stroke();
+    txt('scene.ggb', fx + 68, fy + 44, { size: 27, weight: 600, color: INK, font: FM });
+    txt('已导入 · 3 个对象', fx + fw - 28, fy + 44, { size: 25, weight: 500, color: SUB, align: 'right' });
+    ctx.restore();
+  }
+  ctx.restore();
+
+  cursorAnim(u, [
+    { t: .15, x: 930, y: 320 },
+    { t: 1.0, x: 700, y: 586 },
+    { t: 2.2, x: 770, y: 648 },
+    { t: 4.1, x: 840, y: 500 },
+  ], 1.05);
+}
+
+/* ── 镜头 5：收尾 ─────────────────────────────────────────── */
+function S5(u) {
   /* 光环 */
   for (let i = 0; i < 3; i++) {
     const ph = (u * .5 + i / 3) % 1;
@@ -1069,7 +1207,17 @@ const SCRIPT = [
     ], 'html', 'html', 55, .3, .06),
   },
   {
-    idx: 4, name: '打开即用', t0: 18.2, t1: 24.0, scene: S4,
+    idx: 4, name: '导入文件', t0: 18.2, t1: 24.2, scene: S4Upload,
+    code: mkCode([
+      '// 拖入文件，立刻打开：.ggb / .json / 图片',
+      'fileInput.onchange = e => openFile(e.target.files[0])',
+      '',
+      '// 解压 .ggb → 解析 XML → 还原构造',
+      'const st = importGGB(xml)',
+    ], 'js', 'js', 34, .35, .10),
+  },
+  {
+    idx: 5, name: '打开即用', t0: 24.2, t1: 30.0, scene: S5,
     code: mkCode([
       '// GeoAI · 动态数学画板',
       '// 打开即用 · 免费 · 无需安装',
