@@ -4841,8 +4841,19 @@ const state = {
    版本号在左上角 GeoAI 打开的「更新与版本」弹窗里展示。改完版本号后，在
    APP_CHANGELOG 最上面补一条（版本、日期、类型、一句摘要、几条说明），
    新版本会自动出现在版本历史里。 */
-const APP_VERSION = '2.5.2';
+const APP_VERSION = '2.5.3';
 const APP_CHANGELOG = [
+  {
+    v: '2.5.3', date: '2026-12-18', tag: 'CAS 修复', code: '约 4.4 万行 · 2.8 MB',
+    lead: '修掉 CAS 面板里几处算得不对或显示别扭的地方：文本结果不再重复前缀，截断误差收成整齐的 0.5 / 2，科学计数与隐式乘法也能直接算。',
+    notes: [
+      '表达式解析支持科学计数法（1.5e-3）与隐式乘法（2π、2(3+4)、2sin(π/2)），不再回落到画布去建对象',
+      '非整数次幂按数值计算：2^0.5 走精确开方（与 sqrt(2) 位数一致），8^(1/3) 等转 double；0 的负数次幂、负数开方、定义域外给出明确报错',
+      '新增 round / floor / ceil / min / max；定点转 double 改用最短十进制展开，round(2.5) 不再显示成 2.999…；1/3+1/6、sqrt(2)^2 这类截断误差收成 0.5、2',
+      '循环小数只认「整数 / 整数」：1/3*3、1+1/3 不再被误当成 1/(3*3) 或 (1+1)/3',
+      'CAS 记录直接回显对象定义：文本不再出现「text1 = text1 = …」，函数显示 f(x) = x^2，解方程等一次建多个对象会全部列出',
+    ],
+  },
   {
     v: '2.5.2', date: '2026-12-18', tag: '修复', code: '约 4.4 万行 · 2.8 MB',
     lead: '修掉两处遗留问题：手机状态栏的主题色不跟随深色切换；π / e 的逐位计算跨过内置 5 万位后像卡住。',
@@ -21834,8 +21845,21 @@ function bigEStr(n) {
 function casToDouble(v) { return Number(v.toString()) / Number(CAS_S.toString()); }
 function casFromDouble(x) {
   if (!isFinite(x)) throw new Error('结果太大');
+  if (x === 0) return 0n;
   const neg = x < 0, a = Math.abs(x);
-  return (neg ? -1n : 1n) * BigInt(Math.round(a * Number(CAS_S.toString())));
+  /* 按 double 的最短十进制展开再定标：直接 a * 1e60 会丢精度（3 会变成 2.9999…） */
+  const m = /^(\d)(?:\.(\d+))?e([+-]\d+)$/.exec(a.toExponential(16));
+  if (!m) throw new Error('结果无法表示');
+  const digits = BigInt(m[1] + (m[2] || ''));
+  const fracLen = (m[2] || '').length;
+  const shift = Number(m[3]) - fracLen + CAS_FP;
+  let v;
+  if (shift >= 0) v = digits * 10n ** BigInt(shift);
+  else {
+    const d = 10n ** BigInt(-shift);
+    v = (digits + d / 2n) / d;
+  }
+  return neg ? -v : v;
 }
 function casIsqrt(v) {
   if (v < 0n) throw new Error('负数不能开平方');
@@ -21881,21 +21905,54 @@ function casFn(name, a) {
     let den = 1n; for (let k = 2n; k <= r; k++) den *= k;
     return (name === 'ncr' ? num / den : num) * CAS_S;
   }
+  if (name === 'round' || name === 'floor' || name === 'ceil') {
+    need(1);
+    const f = name === 'round' ? Math.round : name === 'floor' ? Math.floor : Math.ceil;
+    return casFromDouble(f(casToDouble(a[0])));
+  }
+  if (name === 'min' || name === 'max') {
+    if (!a.length) throw new Error(name + ' 需要至少 1 个参数');
+    return a.reduce((m, v) => (name === 'min' ? (v < m ? v : m) : (v > m ? v : m)));
+  }
   /* 超越函数：定标数 → double 计算 → 再定标（有效数字按 double 精度） */
   if (a.length !== 1) throw new Error(name + ' 需要 1 个参数');
   const x = casToDouble(a[0]);
   const f = { sin: Math.sin, cos: Math.cos, tan: Math.tan, asin: Math.asin, acos: Math.acos, atan: Math.atan, ln: Math.log, log: Math.log10, log10: Math.log10, exp: Math.exp }[name];
   if (!f) throw new Error('不认识的函数：' + name);
-  return casFromDouble(f(x));
+  const y = f(x);
+  if (Number.isNaN(y)) throw new Error(name + ' 在实数范围内没有定义');
+  if (!isFinite(y)) throw new Error(name + ' 的结果超出范围（或定义域外，例如 ln(0)）');
+  return casFromDouble(y);
 }
 function casNumLit(str) {
-  const m = /^(\d+)(?:\.(\d*))?$/.exec(str);
-  if (!m) throw new Error('数值写法不对');
-  const frac = ((m[2] || '') + '0'.repeat(CAS_FP)).slice(0, CAS_FP);
-  return BigInt(m[1]) * CAS_S + BigInt(frac || '0');
+  const m = /^(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(str);
+  if (!m || (!m[1] && !m[2])) throw new Error('数值写法不对');
+  const ip = m[1] || '0', frac = m[2] || '', ex = m[3] ? Number(m[3]) : 0;
+  if (!isFinite(ex) || Math.abs(ex) > 10000) throw new Error('指数太大');
+  const digits = BigInt((ip + frac) || '0');
+  const shift = ex - frac.length + CAS_FP;
+  if (shift >= 0) return digits * 10n ** BigInt(shift);
+  return digits / 10n ** BigInt(-shift);
 }
 function casPow(b, e) {
-  if (e % CAS_S) throw new Error('指数必须是整数');
+  if (e % CAS_S) {
+    /* 0.5 次方走精确开方（sqrt(2) 与 2^0.5 位数一致）；其余非整数指数转 double 计算，
+       别让 CAS 回落成画布对象 */
+    const twice = e * 2n;
+    if (twice === CAS_S) {
+      if (b < 0n) throw new Error('负数不能开平方');
+      return casIsqrt(b * CAS_S);
+    }
+    if (twice === -CAS_S) {
+      if (b < 0n) throw new Error('负数不能开平方');
+      if (b === 0n) throw new Error('0 不能做负数次幂');
+      const r = casIsqrt(b * CAS_S);
+      return r ? CAS_S * CAS_S / r : 0n;
+    }
+    const x = casToDouble(b), y = casToDouble(e);
+    if (x < 0) throw new Error('负数的非整数次幂不是实数');
+    return casFromDouble(Math.pow(x, y));
+  }
   const n = e / CAS_S;
   if (n > 100000n || n < -100000n) throw new Error('指数太大');
   if (!n) return CAS_S;
@@ -21905,6 +21962,7 @@ function casPow(b, e) {
     k >>= 1n;
     if (k) base = base * base / CAS_S;
   }
+  if (neg && r === 0n) throw new Error('0 不能做负数次幂');
   return neg ? CAS_S * CAS_S / r : r;
 }
 function casFact(v) {
@@ -21921,10 +21979,16 @@ function casParse(src) {
   function primary() {
     ws();
     if (src[i] === '(') { i++; const v = expr(); ws(); if (src[i] !== ')') throw new Error('括号不配对'); i++; return v; }
-    if (/[0-9.]/.test(src[i])) { const j = i; while (i < src.length && /[0-9.]/.test(src[i])) i++; return casNumLit(src.slice(j, i)); }
-    /* 科学计算器函数：sqrt / sin / cos / tan / ln / log / exp / abs / nCr / nPr / gcd / lcm / mod / factorial */
+    if (/[0-9.]/.test(src[i])) {
+      /* 数字字面量：允许 1.5e-3 这种科学计数写法（e 后面必须跟指数，避免和自然常数 e 抢） */
+      const m = /^(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/.exec(src.slice(i));
+      if (!m) throw new Error('数值写法不对');
+      i += m[0].length;
+      return casNumLit(m[0]);
+    }
+    /* 科学计算器函数：sqrt / sin / cos / tan / ln / log / exp / abs / nCr / nPr / gcd / lcm / mod / 取整 / 最值 */
     const fm = /^([a-z]+)\s*\(/i.exec(src.slice(i));
-    if (fm && /^(sqrt|sin|cos|tan|asin|acos|atan|ln|log10|log|exp|abs|fact|factorial|ncr|npr|gcd|lcm|mod)$/i.test(fm[1])) {
+    if (fm && /^(sqrt|sin|cos|tan|asin|acos|atan|ln|log10|log|exp|abs|fact|factorial|ncr|npr|gcd|lcm|mod|round|floor|ceil|min|max)$/i.test(fm[1])) {
       const name = fm[1].toLowerCase(); i += fm[1].length;
       ws(); i++; /* 左括号 */
       const list = []; ws();
@@ -21949,11 +22013,22 @@ function casParse(src) {
   }
   function term() {
     let v = unary(); ws();
-    while (src[i] === '*' || src[i] === '/') {
-      const op = src[i++], r = unary();
-      if (op === '*') v = v * r / CAS_S;
-      else { if (!r) throw new Error('除数为 0'); v = v * CAS_S / r; }
-      ws();
+    for (;;) {
+      if (src[i] === '*' || src[i] === '/') {
+        const op = src[i++], r = unary();
+        if (op === '*') v = v * r / CAS_S;
+        else { if (!r) throw new Error('除数为 0'); v = v * CAS_S / r; }
+        ws();
+        continue;
+      }
+      /* 隐式乘法：2π、3(4+1)、(1+2)(3+4)、2sin(π/2) */
+      if (i < src.length && /[0-9.(a-zA-Zπ]/.test(src[i])) {
+        const r = unary();
+        v = v * r / CAS_S;
+        ws();
+        continue;
+      }
+      break;
     }
     return v;
   }
@@ -21968,6 +22043,24 @@ function casParse(src) {
 }
 function casFmt(v) {
   const neg = v < 0n; if (neg) v = -v;
+  /* 除法是截断的：1/3+1/6 会落在 0.4999…999 这种「一串 9」上。
+     尾部连续 9 达到 8 位以上时按最近的较短位数进位，0.4999… → 0.5、0.999… → 1。 */
+  let fp0 = v % CAS_S;
+  if (fp0) {
+    const fs0 = fp0.toString().padStart(CAS_FP, '0').replace(/0+$/, '');
+    const m9 = /9{8,}$/.exec(fs0);
+    if (m9) {
+      const keep = fs0.length - m9[0].length + 1;
+      const unit = 10n ** BigInt(Math.max(0, CAS_FP - keep));
+      if (unit > 1n) {
+        const q = v / unit, r = v % unit;
+        v = (r * 2n >= unit ? q + 1n : q) * unit;
+      }
+    } else if (/^9{8,}/.test(fs0) && CAS_S - fp0 < 1000n) {
+      /* 末尾被截断的近似整数：sqrt(2)^2 = 1.999…997 → 2 */
+      v += CAS_S - fp0;
+    }
+  }
   const ip = v / CAS_S, fp = v % CAS_S;
   const is = ip.toString();
   let fs = fp ? fp.toString().padStart(CAS_FP, '0').replace(/0+$/, '') : '';
@@ -22030,12 +22123,14 @@ function casDecCycle(n, d) {
   }
   return (neg ? '-' : '') + body;
 }
-/* 顶层是单个除号、两边都是整数时，返回循环小数写法；否则返回 null 走定点计算 */
+/* 顶层是单个除号、两边都是整数时，返回循环小数写法；否则返回 null 走定点计算。
+   只认「整数 / 整数」这一种形态：1/3*3、1+1/3 里顶层的 / 并不是整个式子的最外层运算，
+   按 / 切开会把它们算成 1/(3*3)、1+1 除以 3，必须先交给正常的运算优先级。 */
 function casCycleDiv(raw) {
   const i = casTopSlash(raw);
   if (i < 0) return null;
   const L = raw.slice(0, i).trim(), R = raw.slice(i + 1).trim();
-  if (!L || !R) return null;
+  if (!/^[+-]?\d+$/.test(L) || !/^[+-]?\d+$/.test(R)) return null;
   let a, b;
   try { a = casParse(L); b = casParse(R); } catch (e) { return null; }
   if (a % CAS_S || b % CAS_S || !b) return null;
@@ -22049,7 +22144,8 @@ function casNumeric(src) {
   /* 单独一个 π / e：按设置里各自的位数原样给出，不走定点格式化（避免末尾 0 被裁掉后位数看起来不对） */
   if (/^(π|pi)$/i.test(raw)) return bigPiStr(casPiDigits());
   if (/^e$/i.test(raw)) return bigEStr(casEDigits());
-  if (!/[0-9]/.test(raw) && !/pi|π/i.test(raw)) return null;
+  /* 至少要有一个数值来源：数字、π 或自然常数 e（ln(e)、sin(e) 这类没有数字也要算） */
+  if (!/[0-9]/.test(raw) && !/pi|π/i.test(raw) && !/(^|[^a-z])e($|[^0-9a-z])/i.test(raw)) return null;
   /* π(n) / e(n)：按指定位数直接算，给 AI 与面板一个「任意位数」的入口 */
   const pm = /^(pi|π|e)\s*\(\s*(\d{1,5})\s*\)$/i.exec(raw);
   if (pm) {
@@ -22060,9 +22156,15 @@ function casNumeric(src) {
     const cyc = casCycleDiv(raw);
     if (cyc != null) return cyc;
     return casFmt(casParse(raw));
-  } catch (e) { return null; }
+  } catch (e) {
+    const msg = String((e && e.message) || '');
+    /* 写法不匹配（含变量 / 命令 / 不认识的函数）：交回表达式引擎；
+       能解析但数学上无定义（除数为 0、负数开方、定义域外…）直接报错，
+       别回落成浮点引擎「请在 CAS 页签输入…」这种自相矛盾的提示。 */
+    if (/^(看不懂|多余的符号|括号不配对|数值写法不对|不认识的函数|需要 \d+ 个参数)/.test(msg)) return null;
+    throw e;
+  }
 }
-/* CAS 面板日志 */
 function casLog(input, result, isErr) {
   const host = $('#casOut'); if (!host) return;
   const hint = host.querySelector('.empty-hint'); if (hint) hint.remove();   /* 有内容了就把空状态收起来 */
@@ -25450,8 +25552,15 @@ function runInput() {
 }
 function describeResult(r, line) {
   if (!r.created || !r.created.length) return '完成';
-  const o = r.created[r.created.length - 1];
-  return o.label + ' = ' + (objValueText(o) || (o.definition || ''));
+  /* 直接回显每个新建对象的定义式：文本对象不会再出现「text1 = text1 = …」，
+     函数不会再拿代数区的裁剪提示当结果；解方程这类一次建多个对象的命令也能列全。 */
+  const one = o => {
+    const d = defText(o);
+    if (d) return d;
+    const v = objValueText(o);
+    return v ? o.label + ' = ' + v : o.label;
+  };
+  return r.created.map(one).join('；');
 }
 /* ── 提示框 ── */
 let promptResolve = null;
@@ -33303,7 +33412,7 @@ async function runUITest() {
     if (big.indexOf('× 10^') >= 0) throw new Error('2^2000 不该再折成科学计数');
     if (big.length !== 603 || big.indexOf('1148130695274254') !== 0) throw new Error('2^2000 没有给全 603 位：' + big.slice(0, 40));
     /* 阶乘与科学计算器函数 */
-    const cases = [['20!', '2432902008176640000'], ['sqrt(2)', '1.4142135623730950488'], ['nCr(10,3)', '120'], ['sin(π/6)', '0.49999'], ['6!/(3!*3!)', '20']];
+    const cases = [['20!', '2432902008176640000'], ['sqrt(2)', '1.4142135623730950488'], ['nCr(10,3)', '120'], ['sin(π/6)', '0.5'], ['6!/(3!*3!)', '20']];
     for (const [expr, want] of cases) {
       inp.value = expr; runInput(); await sleep(0);
       const line = $$('#casOut .cas-ln').pop().textContent;
