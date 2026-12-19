@@ -2033,9 +2033,11 @@ body.aii-still .aii-preview>svg,body.aii-still .aii-preview .aii-eyes{animation:
 .aii-status:hover{border-color:var(--border-2)}
 /* 深度滑条打开时把 AI 条抬到窄屏侧栏浮层之上，免得弹层从侧栏底下钻出来 */
 body:has(.aii-eff.on) .ai-dock{z-index:230}
-/* 阶段切换时文字轻轻上浮，不会"硬跳"成另一句话 */
-.aii-status.aii-tick{animation:aiiTick .24s var(--ease)}
-@keyframes aiiTick{from{opacity:.4;transform:translateY(2px)}to{opacity:1;transform:none}}
+/* 阶段文字换字：与上传进度同一套飞入（放大飞入 + 逐字浮现）。
+   动画由脚本用 Web Animations 逐次播放（见 aiiLabelSet），这里只留排版；
+   不用 CSS 关键帧常驻：状态条带 backdrop-filter，常驻的滤镜合成层会让这行小字不绘制。 */
+.aii-lbl-in{display:inline-flex;white-space:pre}
+.aii-lbl-in>span{display:inline-block;white-space:pre}
 .aii-label{
   font-size:var(--fs-2xs);font-weight:650;letter-spacing:-.01em;color:var(--text);
   white-space:nowrap;max-width:220px;overflow:hidden;text-overflow:ellipsis;
@@ -4874,8 +4876,18 @@ const state = {
    版本号在左上角 GeoAI 打开的「更新与版本」弹窗里展示。改完版本号后，在
    APP_CHANGELOG 最上面补一条（版本、日期、类型、一句摘要、几条说明），
    新版本会自动出现在版本历史里。 */
-const APP_VERSION = '2.6.0';
+const APP_VERSION = '2.6.1';
 const APP_CHANGELOG = [
+  {
+    v: '2.6.1', date: '2026-12-19', tag: '状态文案', code: '约 4.4 万行 · 2.8 MB',
+    lead: 'AI 生成时收进胶囊的那行阶段文字（思考中 / 正在输出 / 作图中…）换成和上传进度同一套飞入：整句放大飞入、逐字浮现，状态条本身不再跟着跳。',
+    notes: [
+      '换阶段时旧文案直接撤掉，新文案从 0.72 倍放大到 1.06 再落定，每个字错开 25ms 上浮浮现，和上传进度的阶段文案同一套节奏',
+      '去掉了原先整条玻璃状态条一起「淡入上浮」的 aiiTick 动画：只动文字、不动容器，胶囊尺寸不会跟着抖',
+      '动画用 Web Animations 逐次播放，不用常驻 CSS 关键帧——状态条带 backdrop-filter，常驻的滤镜合成层会让这行小字在 Chromium 里整段不绘制',
+      '文案仍是同步写入：textContent 立刻就是新文字，读屏、悬停标题与各处状态判断都不受影响；系统开启「减弱动态效果」时直接给成品',
+    ],
+  },
   {
     v: '2.6.0', date: '2026-12-19', tag: '上传进度', code: '约 4.4 万行 · 2.8 MB',
     lead: '重做添加文件的上传界面：不再浮在输入框上方挡住对话，而是收进输入框里——阶段文案从深处飞入、逐字浮现，下面是蓝青色发光进度条，条内一道白色扫光不停滑过，走满后自动收起。',
@@ -39648,6 +39660,40 @@ const AI_STEP_SYSTEM = `你是「GeoAI」动态几何画板的作图执行器：
 除 Thought 和代码块外不要输出别的内容；不要输出 JSON、steps、ask 块。`;
 
 
+/* 灵动岛状态文字：与上传进度同一套飞入（放大飞入 + 逐字浮现）。
+   同一段文字不重播；换字时清掉旧节点、新字逐字飞入（textContent 立刻就是新文案）。 */
+function aiiLabelSet(text) {
+  const lb = $('#aiiLabel'); if (!lb) return;
+  const t = String(text == null ? '' : text);
+  if (lb.dataset.txt === t) return;
+  lb.dataset.txt = t;
+  lb.textContent = '';
+  const box = document.createElement('span');
+  box.className = 'aii-lbl-in';
+  const chars = Array.from(t).map(ch => {
+    const sp = document.createElement('span');
+    sp.textContent = ch;    /* 空格原样放（white-space:pre），textContent 与文案逐字一致 */
+    box.appendChild(sp);
+    return sp;
+  });
+  lb.appendChild(box);
+  if (!box.animate) return;
+  let reduced = false;
+  try { reduced = matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { }
+  if (reduced) return;
+  try {
+    box.animate([
+      { opacity: 0, transform: 'scale(.72)' },
+      { opacity: 1, transform: 'scale(1.06)', offset: .55 },
+      { transform: 'scale(.985)', offset: .8 },
+      { opacity: 1, transform: 'scale(1)' },
+    ], { duration: 700, easing: 'cubic-bezier(.22,1,.36,1)' });
+    chars.forEach((sp, i) => sp.animate([
+      { opacity: 0, transform: 'translateY(6px)' },
+      { opacity: 1, transform: 'translateY(0)' },
+    ], { duration: 400, delay: 140 + i * 25, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'backwards' }));
+  } catch (e) { }
+}
 function aiEffort() { return EFFORTS.find(e => e.id === state.aiEffort) || EFFORTS[EFFORT_DEFAULT]; }
 /* ── 折叠态状态条：显示「思考深度 · Low」，点文字切档 ──
    深度是常驻设置，收起后也应当看得见、改得动；阶段文案（检索 / 思考 / 输出…）只
@@ -39655,7 +39701,7 @@ function aiEffort() { return EFFORTS.find(e => e.id === state.aiEffort) || EFFOR
 function aiiEffLabel() {
   const lb = $('#aiiLabel'); if (!lb) return;
   const ef = aiEffort();
-  lb.textContent = (uiEN() ? 'Thinking · ' : '思考深度 · ') + ef.label;
+  aiiLabelSet((uiEN() ? 'Thinking · ' : '思考深度 · ') + ef.label);
   lb.title = uiEN()
     ? 'Reasoning depth: ' + ef.label + ' · ' + effDescOf(ef) + ' (tap to switch)'
     : '思考深度：' + ef.label + ' · ' + ef.desc + '（点按切换）';
@@ -39736,11 +39782,8 @@ function aiIsland(kind, label, sub, opts) {
   AI_ISLAND_KINDS.forEach(k => isl.classList.toggle('is-' + k, k === kind));
   /* 思考时头右上方那颗 loader 只在思考期间画：切到思考就把停掉的循环拉起来 */
   morphSetLive($('#aiiThink'), busy && kind === 'think');
-  if (!same) {
-    const st = isl.querySelector('.aii-status');
-    if (st) { st.classList.remove('aii-tick'); void st.offsetWidth; st.classList.add('aii-tick'); }
-  }
-  const lb = $('#aiiLabel'); if (lb && label != null) lb.textContent = label;
+  /* 换阶段就换字：文字自己从深处飞入，整条状态条不再跟着位移 */
+  if (label != null) aiiLabelSet(label);
   /* 副标题不再单独占一行：塞进状态条的 title，hover 能看完整那句 */
   if (sub != null) {
     isl.dataset.sub = sub;
