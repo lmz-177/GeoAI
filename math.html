@@ -2107,44 +2107,53 @@ body:has(.aii-eff.on) .ai-dock{z-index:230}
 /* ---------- AI 图片附件（多模态识别） ---------- */
 .ai-attach{display:none;gap:8px;padding:2px 2px 4px;margin:0 4px;overflow-x:auto;scrollbar-width:thin}
 .ai-attach.has{display:flex}
-/* ── 上传进度胶囊：添加图片 / 文档时浮在输入条上方。
-   白环包住轨道，绿色进度从左向右填满，云上传图标落在绿色上时变白，
-   百分比在胶囊右上角；到 100% 时泛绿光，停留片刻再淡出。 ── */
+/* ── 上传进度条：添加图片 / 文档时在输入框里展开一行，不浮在对话上、不挡内容。
+   左侧环形进度（浅绿轨道 + 绿色弧线，中央云上传图标），走完整圈变绿、换成对勾；
+   右侧文件名与状态行，百分比贴在右边。完成后停留片刻，整行收起。 ── */
 .ai-up{
-  position:absolute;left:50%;bottom:calc(100% + 12px);transform:translateX(-50%) translateY(6px);
-  z-index:45;width:300px;display:flex;flex-direction:column;align-items:stretch;
-  pointer-events:none;opacity:0;visibility:hidden;
-  transition:opacity var(--t),transform var(--t),visibility 0s linear var(--dur);
+  --up:#2f9e63;--up-hi:#6ed3a0;--up-ink:#1f7a36;
+  --up-bg:rgba(52,168,107,.075);--up-brd:rgba(52,168,107,.22);
+  max-height:0;opacity:0;overflow:hidden;margin-bottom:-3px;
+  transition:max-height .30s var(--ease-out),opacity .18s ease,margin-bottom .30s var(--ease-out);
 }
-.ai-up.on{opacity:1;visibility:visible;transform:translateX(-50%) translateY(0);transition:opacity var(--t),transform var(--t-slow) var(--ease-out),visibility 0s}
-.ai-up-pct{
-  align-self:flex-end;margin:0 12px 4px 0;font-size:15px;font-weight:800;line-height:1;
-  color:#3d8f62;font-variant-numeric:tabular-nums;letter-spacing:0;
-  transition:color var(--t),transform var(--dur) var(--spring);
+body.dark .ai-up{--up:#3fbf7f;--up-hi:#7fe3b0;--up-ink:#6fdc9b;--up-bg:rgba(48,209,88,.10);--up-brd:rgba(48,209,88,.22)}
+.ai-up.on{max-height:80px;opacity:1;margin-bottom:0}
+.ai-up-in{
+  display:flex;align-items:center;gap:10px;margin:1px 2px 4px;padding:8px 11px 8px 8px;
+  border-radius:14px;background:var(--up-bg);border:.5px solid var(--up-brd);
+  transition:background-color var(--t),border-color var(--t);
 }
-.ai-up.done .ai-up-pct{color:#2f7d50;transform:scale(1.08)}
-.ai-up-pill{
-  position:relative;height:46px;padding:4px;border-radius:999px;background:#fff;
-  box-shadow:0 10px 26px rgba(20,60,40,.16),0 1px 3px rgba(20,60,40,.14);
-  transition:box-shadow var(--t);
-}
-.ai-up.done .ai-up-pill{box-shadow:0 10px 30px rgba(47,125,80,.30),0 2px 6px rgba(20,60,40,.16),0 0 0 5px rgba(47,125,80,.10)}
-.ai-up-track{position:relative;height:100%;border-radius:999px;background:rgba(120,132,124,.16);overflow:hidden}
-.ai-up-fill{
-  position:absolute;left:0;top:0;bottom:0;width:0;border-radius:999px;
-  background:linear-gradient(180deg,#57a97b,#3d8f62 55%,#2c7a50);
-}
-.ai-up-fill::after{content:'';position:absolute;left:6px;right:6px;top:3px;height:10px;border-radius:99px;background:rgba(255,255,255,.16)}
-.ai-up-ic{
-  position:absolute;left:16px;top:50%;width:20px;height:20px;margin-top:-10px;
-  color:#2f7d50;transition:color .2s ease;z-index:1;
-}
-.ai-up-ic svg{display:block;width:100%;height:100%}
-.ai-up.cov .ai-up-ic,.ai-up.done .ai-up-ic{color:#fff;filter:drop-shadow(0 1px 1px rgba(10,40,24,.35))}
-.ai-up-name{
-  margin-top:6px;text-align:center;font-size:var(--fs-2xs);font-weight:500;color:var(--text-2);
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 8px;
-}
+.ai-up.fail .ai-up-in{background:rgba(255,59,48,.07);border-color:rgba(255,59,48,.24)}
+/* 左：环形进度 */
+.ai-up-ring{position:relative;flex:0 0 30px;width:30px;height:30px;border-radius:50%;display:grid;place-items:center;
+  transition:background-color .24s var(--ease-out),transform .3s var(--spring)}
+.ai-up-ring>svg{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+.ai-up-rbg{fill:none;stroke:var(--up-brd);stroke-width:2.4;transition:opacity .2s ease}
+.ai-up-rfg{fill:none;stroke:var(--up);stroke-width:2.4;stroke-linecap:round;
+  stroke-dasharray:97.39;stroke-dashoffset:97.39;transition:opacity .2s ease}
+.ai-up.fail .ai-up-rfg{stroke:var(--danger)}
+.ai-up-ic,.ai-up-ck,.ai-up-x{position:relative;width:15px;height:15px;display:grid;place-items:center;color:var(--up);
+  transition:opacity .18s ease,transform .24s var(--ease-out)}
+.ai-up-ic svg,.ai-up-ck svg,.ai-up-x svg{display:block;width:15px;height:15px}
+.ai-up-ck,.ai-up-x{position:absolute;opacity:0;transform:scale(.5)}
+.ai-up-ck{color:#fff}
+.ai-up-x{color:var(--danger)}
+.ai-up.fail .ai-up-ic{opacity:0;transform:scale(.6)}
+.ai-up.fail .ai-up-x{opacity:1;transform:scale(1)}
+.ai-up.done .ai-up-ring{background:var(--up);transform:scale(1.06)}
+.ai-up.done .ai-up-rbg,.ai-up.done .ai-up-rfg{opacity:0}
+.ai-up.done .ai-up-ic{opacity:0;transform:scale(.6)}
+.ai-up.done .ai-up-ck{opacity:1;transform:scale(1)}
+/* 右：文件名 + 状态 */
+.ai-up-txt{min-width:0;flex:1 1 auto;display:flex;flex-direction:column;gap:2px}
+.ai-up-line{display:flex;align-items:baseline;gap:8px;min-width:0}
+.ai-up-name{flex:1 1 auto;min-width:0;font-size:var(--fs-xs);font-weight:600;color:var(--text);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ai-up-pct{flex:0 0 auto;font-size:var(--fs-2xs);font-weight:700;line-height:1;color:var(--up-ink);
+  font-variant-numeric:tabular-nums;letter-spacing:0}
+.ai-up-sub{font-size:var(--fs-3xs);color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ai-up.done .ai-up-sub{color:var(--up-ink)}
+.ai-up.fail .ai-up-pct,.ai-up.fail .ai-up-sub{color:var(--danger-ink)}
 .ai-thumb{position:relative;flex:0 0 auto;width:62px;height:62px;border-radius:12px;overflow:hidden;border:.5px solid var(--border);background:var(--panel-2);box-shadow:var(--shadow)}
 .ai-thumb img{width:100%;height:100%;object-fit:cover;display:block}
 .ai-thumb .rm{position:absolute;top:3px;right:3px;width:18px;height:18px;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;display:flex;align-items:center;justify-content:center;-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
@@ -3968,6 +3977,21 @@ try {
           <div class="ask-pop" id="aiAskPop" role="dialog" aria-label="需要你补充"></div>
           <!-- 统一作曲家：附件 / 输入 / 工具 / 发送收进同一枚玻璃卡片 -->
           <div class="ai-box">
+            <!-- 上传进度：添加图片 / 文档时在输入框里展开一行，完成后自动收起 -->
+            <div class="ai-up" id="aiUp" role="status" aria-live="polite">
+              <div class="ai-up-in">
+                <span class="ai-up-ring" aria-hidden="true">
+                  <svg viewBox="0 0 36 36"><circle class="ai-up-rbg" cx="18" cy="18" r="15.5"></circle><circle class="ai-up-rfg" id="aiUpArc" cx="18" cy="18" r="15.5"></circle></svg>
+                  <span class="ai-up-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 13v8"></path><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"></path><path d="m8 17 4-4 4 4"></path></svg></span>
+                  <span class="ai-up-ck"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg></span>
+                  <span class="ai-up-x"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10M17 7 7 17"></path></svg></span>
+                </span>
+                <span class="ai-up-txt">
+                  <span class="ai-up-line"><span class="ai-up-name" id="aiUpName"></span><span class="ai-up-pct" id="aiUpPct">0%</span></span>
+                  <span class="ai-up-sub" id="aiUpSub">正在读取…</span>
+                </span>
+              </div>
+            </div>
             <div class="ai-attach" id="aiAttach"></div>
             <textarea id="aiInput" placeholder="描述你要画的图形、要解的题，或拖入图片 / 文档" spellcheck="false" style="height: 34px;"></textarea>
             <div class="ai-row">
@@ -4021,17 +4045,7 @@ try {
             <button class="ai-send" id="aiSend" title="发送" aria-label="发送"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12 20 4l-6.5 16-2.4-6.2z" fill="currentColor" opacity=".2"></path><path d="M4 12 20 4l-6.5 16-2.4-6.2z"></path></svg></button>
             </div>
           </div>
-          <!-- 上传进度胶囊：添加图片 / 文档时浮在输入条上方 -->
-          <div class="ai-up" id="aiUp" role="status" aria-live="polite">
-            <div class="ai-up-pct" id="aiUpPct">0%</div>
-            <div class="ai-up-pill">
-              <div class="ai-up-track">
-                <span class="ai-up-fill" id="aiUpFill"></span>
-              </div>
-              <span class="ai-up-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 13v8"></path><path d="M4 14.899A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 2.5 8.242"></path><path d="m8 17 4-4 4 4"></path></svg></span>
-            </div>
-            <div class="ai-up-name" id="aiUpName"></div>
-          </div>
+          <!-- 上传进度：添加图片 / 文档时在输入框里展开一行，完成后自动收起 -->
           <input type="file" id="aiAddFile" accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.md,.csv,.json,.epub,.mobi" multiple="" style="display:none">
           <!-- 画布图片：选择本地文件后，放进「图片」工具待放的位置，或替换右键选中的那张图片 -->
           <input type="file" id="imgFile" accept="image/*" style="display:none">
@@ -4841,8 +4855,19 @@ const state = {
    版本号在左上角 GeoAI 打开的「更新与版本」弹窗里展示。改完版本号后，在
    APP_CHANGELOG 最上面补一条（版本、日期、类型、一句摘要、几条说明），
    新版本会自动出现在版本历史里。 */
-const APP_VERSION = '2.5.3';
+const APP_VERSION = '2.6.0';
 const APP_CHANGELOG = [
+  {
+    v: '2.6.0', date: '2026-12-19', tag: '上传进度', code: '约 4.4 万行 · 2.8 MB',
+    lead: '重做添加文件的上传进度：不再浮在输入框上方挡住对话，而是收进输入框里的一行——左侧环形进度，右侧文件名、状态与百分比，走完变对勾后自动收起。',
+    notes: [
+      '进度条移进输入框内部（附件缩略图上方），上传时输入框向上长高、对话不被遮挡；收起时整行折叠，不留空位',
+      '左侧 30px 环形进度：浅绿轨道 + 绿色弧线按真实进度绘制，中央是云上传图标；到 100% 时整圈转绿、换成对勾',
+      '右侧两行：文件名（超长省略）+ 百分比，下面一行状态（正在读取 / 正在上传并解析 / 已加入附件），多个文件时带「第 2 / 4 个」',
+      '失败时（格式不支持、未配置服务商、上传出错）环与文字转为红色，显示「未能添加文件」，2.6 秒后自动收起，不再只是消失',
+      '过渡仍是缓动追赶，图片本地读取这种几十毫秒的流程也至少走 700ms，完成后停留 1.1 秒再收起',
+    ],
+  },
   {
     v: '2.5.3', date: '2026-12-18', tag: 'CAS 修复', code: '约 4.4 万行 · 2.8 MB',
     lead: '修掉 CAS 面板里几处算得不对或显示别扭的地方：文本结果不再重复前缀，截断误差收成整齐的 0.5 / 2，科学计数与隐式乘法也能直接算。',
@@ -39905,22 +39930,20 @@ async function aiAddDocs(files, onProg) {
   if (ok) renderAiAttach();
 }
 function aiRemoveDoc(id) { state.aiDocs = state.aiDocs.filter(x => x.id !== id); renderAiAttach(); }
-/* ── 上传进度胶囊：添加图片 / 文档时浮在输入条上方 ──
-   进度条是「缓动追赶」：cur 每帧向 target 靠近，target 由真实的处理阶段推进
+/* ── 上传进度条：添加图片 / 文档时在输入框里展开一行 ──
+   进度环是「缓动追赶」：cur 每帧向 target 靠近，target 由真实的处理阶段推进
    （图片读完一段、文档开始上传 / 解析完成），所以不会凭空跳满，也不会卡在 99%。 */
-const aiUpState = { on: false, cur: 0, target: 0, raf: 0, doneT: 0, doneAt: 0, t0: 0, token: 0 };
+const AI_UP_CIRC = 2 * Math.PI * 15.5;      /* 环的周长：与 .ai-up-rfg 的 r 对应 */
+const aiUpState = { on: false, fail: false, cur: 0, target: 0, raf: 0, doneT: 0, doneAt: 0, t0: 0, token: 0 };
 function aiUpEls() {
-  return { box: $('#aiUp'), fill: $('#aiUpFill'), pct: $('#aiUpPct'), name: $('#aiUpName') };
+  return { box: $('#aiUp'), arc: $('#aiUpArc'), pct: $('#aiUpPct'), name: $('#aiUpName'), sub: $('#aiUpSub') };
 }
 function aiUpPaint() {
   const S = aiUpState, e = aiUpEls(); if (!e.box) return;
   const p = Math.max(0, Math.min(1, S.cur));
-  if (e.fill) e.fill.style.width = (p * 100).toFixed(1) + '%';
-  if (e.pct) e.pct.textContent = Math.round(p * 100) + '%';
-  /* 云图标落在绿色填充上时翻成白色，否则在浅色轨道上看不清 */
-  const tr = e.box.querySelector('.ai-up-track');
-  const inner = tr ? tr.clientWidth : 292;
-  e.box.classList.toggle('cov', p * inner > 42);
+  if (e.arc) e.arc.style.strokeDashoffset = (AI_UP_CIRC * (1 - p)).toFixed(2);
+  /* 失败态里百分比改成「—」，不要再被逐帧刷新覆盖回数字 */
+  if (e.pct && !S.fail) e.pct.textContent = Math.round(p * 100) + '%';
 }
 function aiUpTick() {
   const S = aiUpState; if (!S.on) return;
@@ -39929,73 +39952,101 @@ function aiUpTick() {
     S.cur += Math.max(d * 0.085, S.target >= 1 ? 0.028 : 0.0016);
     if (S.cur > S.target) S.cur = S.target;
     aiUpPaint();
-  } else if (S.doneAt && Date.now() - S.doneAt > 1000) { aiUpHide(); return; }
+  } else if (S.doneAt && Date.now() - S.doneAt > 1100) { aiUpHide(); return; }
   S.raf = requestAnimationFrame(aiUpTick);
 }
-function aiUpShow(name) {
+function aiUpShow(name, sub) {
   const S = aiUpState, e = aiUpEls(); if (!e.box) return;
   clearTimeout(S.doneT);
   S.token++;
-  if (!S.on) {
-    S.on = true; S.cur = 0; S.target = 0; S.doneAt = 0; S.t0 = Date.now();
-    e.box.classList.remove('done', 'cov');
-    e.box.classList.add('on');
-    aiUpPaint();
-    cancelAnimationFrame(S.raf);
-    S.raf = requestAnimationFrame(aiUpTick);
-  }
-  if (e.name) e.name.textContent = name || '';
+  const fresh = !S.on;
+  S.on = true; S.fail = false; S.doneAt = 0; S.t0 = Date.now();
+  if (fresh) { S.cur = 0; S.target = 0; }
+  e.box.classList.remove('done', 'fail');
+  e.box.classList.add('on');
+  if (name && e.name) e.name.textContent = name;
+  if (e.sub) e.sub.textContent = sub || '正在读取…';
+  aiUpPaint();
+  cancelAnimationFrame(S.raf);
+  S.raf = requestAnimationFrame(aiUpTick);
 }
-function aiUpSet(p, name) {
-  const S = aiUpState; if (!S.on) return;
-  S.target = Math.max(S.target, Math.max(0, Math.min(1, p)));
-  if (name) { const e = aiUpEls(); if (e.name) e.name.textContent = name; }
-}
-function aiUpDone(name) {
+function aiUpSet(p, name, sub) {
   const S = aiUpState, e = aiUpEls(); if (!S.on) return;
-  /* 图片是本地读取，几十毫秒就完了：至少让胶囊走 620ms，动画才看得见 */
-  const wait = Math.max(0, 620 - (Date.now() - S.t0));
+  S.target = Math.max(S.target, Math.max(0, Math.min(1, p)));
+  if (name && e.name) e.name.textContent = name;
+  if (sub && e.sub) e.sub.textContent = sub;
+}
+function aiUpDone(name, sub) {
+  const S = aiUpState, e = aiUpEls(); if (!S.on) return;
+  /* 图片是本地读取，几十毫秒就完了：至少让进度走 700ms，动画才看得见 */
+  const wait = Math.max(0, 700 - (Date.now() - S.t0));
   if (wait > 0) {
-    S.target = Math.max(S.target, .86);
+    S.target = Math.max(S.target, .88);
     const tk = S.token;
     clearTimeout(S.doneT);
-    S.doneT = setTimeout(() => { if (S.on && S.token === tk) aiUpDone(name); }, wait);
+    S.doneT = setTimeout(() => { if (S.on && S.token === tk) aiUpDone(name, sub); }, wait);
     return;
   }
-  S.target = 1; S.cur = Math.max(S.cur, .97); S.doneAt = Date.now();
-  if (e.box) e.box.classList.add('done');
+  S.target = 1; S.cur = Math.max(S.cur, .985); S.doneAt = Date.now();
+  e.box.classList.add('done');
   if (name && e.name) e.name.textContent = name;
+  if (sub && e.sub) e.sub.textContent = sub;
   aiUpPaint();
+}
+/* 一个文件都没加进来（格式不支持 / 没配服务商 / 上传失败）：环变红，停一会儿自动收起 */
+function aiUpFail(name, sub) {
+  const S = aiUpState, e = aiUpEls(); if (!e.box) return;
+  clearTimeout(S.doneT);
+  S.token++;
+  S.on = true; S.fail = true; S.doneAt = 0;
+  e.box.classList.remove('done');
+  e.box.classList.add('on', 'fail');
+  if (name && e.name) e.name.textContent = name;
+  if (sub && e.sub) e.sub.textContent = sub;
+  if (e.pct) e.pct.textContent = '—';
+  const tk = S.token;
+  S.doneT = setTimeout(() => { if (S.on && S.token === tk) aiUpHide(); }, 2600);
+  cancelAnimationFrame(S.raf);
+  S.raf = requestAnimationFrame(aiUpTick);
 }
 function aiUpHide() {
   const S = aiUpState, e = aiUpEls();
-  S.on = false; S.doneAt = 0; S.token++;
+  S.on = false; S.fail = false; S.doneAt = 0; S.token++;
   cancelAnimationFrame(S.raf); clearTimeout(S.doneT);
-  if (e.box) e.box.classList.remove('on', 'done', 'cov');
+  if (!e.box) return;
+  /* 先收起再摘掉完成态：收起过程中保持满格绿环 + 对勾，不会闪回空环 */
+  e.box.classList.remove('on');
+  setTimeout(() => { if (!aiUpState.on) e.box.classList.remove('done', 'fail'); }, 320);
 }
-/* 拖入 / 选择文件：图片进视觉附件，其余进文档附件；期间浮出上传进度胶囊 */
+/* 拖入 / 选择文件：图片进视觉附件，其余进文档附件；期间在输入框里显示进度 */
 async function aiAddFiles(files) {
   const arr = Array.from(files || []);
   const imgs = arr.filter(aiImgTypeOK), docs = arr.filter(f => !aiImgTypeOK(f));
   const total = imgs.length + docs.length;
   if (!total) return;
   const before = (state.aiImages || []).length + (state.aiDocs || []).length;
-  aiUpShow(arr.length === 1 ? (arr[0].name || '文件') : '共 ' + total + ' 个文件');
+  const nth = i => total > 1 ? '第 ' + (i + 1) + ' / ' + total + ' 个 · ' : '';
+  aiUpShow(arr.length === 1 ? (arr[0].name || '文件') : '共 ' + total + ' 个文件',
+    total > 1 ? '正在逐个处理…' : '正在读取…');
   let done = 0;
   for (const f of imgs) {
-    aiUpSet((done + .18) / total, f.name || '图片');
+    aiUpSet((done + .18) / total, f.name || '图片', nth(done) + '正在读取图片');
     await aiAddImages([f]);
     done++;
-    aiUpSet(done / total, f.name || '图片');
+    aiUpSet(done / total, f.name || '图片', nth(done - 1) + '已加入附件');
   }
   for (const f of docs) {
-    aiUpSet((done + .18) / total, f.name || '文档');
-    await aiAddDocs([f], p => aiUpSet((done + .18 + p * .82) / total, f.name || '文档'));
+    const at = done;
+    aiUpSet((done + .18) / total, f.name || '文档', nth(at) + '正在上传并解析');
+    await aiAddDocs([f], p => aiUpSet(
+      (at + .18 + p * .82) / total, f.name || '文档',
+      nth(at) + (p >= 1 ? '解析完成' : p > 0 ? '正在上传并解析' : '上传失败')));
     done++;
-    aiUpSet(done / total, f.name || '文档');
+    aiUpSet(done / total, f.name || '文档', nth(at) + '已加入附件');
   }
   const added = (state.aiImages || []).length + (state.aiDocs || []).length - before;
-  if (added > 0) aiUpDone('已添加 ' + added + ' 个文件'); else aiUpHide();
+  if (added > 0) aiUpDone('已添加 ' + added + ' 个文件', '可以继续输入问题');
+  else aiUpFail('未能添加文件', '请查看下方提示');
 }
 function renderAiAttach() {
   const host = $('#aiAttach'); if (!host) return;
